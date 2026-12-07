@@ -34,6 +34,12 @@ Things to try: press **Clear** and let roughness alone find a chord. Turn **kins
 
 It is one self-contained HTML file with no build step and no dependencies. Download `index.html` and open it in Chrome, Edge, Firefox or Safari. Click **Wake the flock** to start audio.
 
+## No warranty, no support
+
+MURMUR is shared as is, with no warranty of any kind, express or implied, including fitness for a particular purpose. Use it at your own risk. Mind your speakers and your ears: generative audio can produce sudden loud or high-frequency sounds.
+
+This is a personal project shared for others to enjoy. There is no support: issues, feature requests, questions and pull requests are not accepted or answered. You are welcome to fork it and change it within the terms of the licence.
+
 ## Licence
 
 Copyright (C) 2026 John McMillan.

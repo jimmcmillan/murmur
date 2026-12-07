@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<!--
+  MURMUR: a flock of partials that argues itself into harmony.
+  Copyright (C) 2026 John McMillan
+  Licensed under the GNU General Public License v3.0 or later. See LICENSE.
+  https://github.com/jimmcmillan/murmur
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MURMUR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@200;300;500&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nocturnal, alive, slightly unnerving
+   IDEA: a dusk sky where every starling is a sine partial
+   PICTURE: the sky itself, full screen, the flock is the score
+   COLOUR and TYPE: ink night #04050b, ice #9fe3ff (consonance), ember #ff7a4a (roughness), gold #ffd27a (spoken wells)
+   LAYOUT: full bleed sky, quiet control strip at the bottom */
+:root{color-scheme:dark;--bg:#04050b;--ink:#d7defc;--dim:#6e7699;--ice:#9fe3ff;--ember:#ff7a4a;--gold:#ffd27a;--line:#1a1e33}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.45 "JetBrains Mono",ui-monospace,Menlo,monospace;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+#hud{position:fixed;top:14px;left:18px;pointer-events:none;max-width:60vw}
+#hud h1{margin:0;font:200 30px/1 "Hanken Grotesk",sans-serif;letter-spacing:.42em}
+#hud .sub{color:var(--dim);margin-top:6px;font-size:11px}
+#hud .log{color:var(--gold);margin-top:8px;font-size:11px;opacity:.85;white-space:pre}
+#meters{position:fixed;top:16px;right:18px;color:var(--dim);font-size:11px;text-align:right;pointer-events:none;line-height:2}
+.bar{display:inline-block;width:120px;height:4px;background:var(--line);vertical-align:middle;margin-left:8px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ice);transition:width .2s}
+#rough i{background:var(--ember)}
+#panel{position:fixed;left:0;right:0;bottom:0;padding:22px 16px 12px;background:linear-gradient(rgba(4,5,11,0),rgba(4,5,11,.94) 34%);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end}
+#panel.hide{transform:translateY(calc(100% - 26px))}
+.ctl{display:flex;flex-direction:column;gap:3px;color:var(--dim);font-size:10px;width:112px}
+.ctl output{color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--ice);height:18px}
+button,select,input[type=text]{font:inherit;font-size:11px;color:var(--ink);background:#0c0f1e;border:1px solid #262b48;border-radius:3px;padding:7px 10px;min-height:32px;cursor:pointer}
+button:hover{border-color:var(--ice)}
+button.on{background:var(--ice);color:#04050b;border-color:var(--ice)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:1px}
+.grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#speak{width:190px;cursor:text}
+#rec.on{background:var(--ember);border-color:var(--ember);color:#04050b}
+#wake{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 60%,#0d1230,#04050b 70%);z-index:10;cursor:pointer}
+#wake div{text-align:center;max-width:620px;padding:24px}
+#wake h2{font:200 64px/1 "Hanken Grotesk",sans-serif;letter-spacing:.4em;margin:0 0 18px;padding-left:.4em}
+#wake p{color:var(--dim);font-size:13px;margin:6px 0}
+#wake b{color:var(--ice);font-weight:400}
+#wake .go{display:inline-block;margin-top:26px;border:1px solid var(--ice);color:var(--ice);padding:12px 26px;letter-spacing:.3em}
+#help{position:fixed;right:18px;top:70px;width:min(400px,90vw);background:rgba(8,10,22,.95);border:1px solid #262b48;padding:16px 18px;font-size:11.5px;line-height:1.6;display:none;z-index:5}
+#help.show{display:block}
+#help h3{margin:0 0 8px;font:300 15px "Hanken Grotesk",sans-serif;letter-spacing:.2em;color:var(--ice)}
+#help p{margin:0 0 8px;color:#aab2d6}
+#help kbd{color:var(--gold)}
+#dl{color:var(--gold);font-size:11px}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<div id="hud">
+  <h1>MURMUR</h1>
+  <div class="sub">a flock of partials that argues itself into harmony</div>
+  <div class="log" id="log"></div>
+</div>
+
+<div id="meters">
+  consonance<span class="bar" id="cons"><i></i></span><br>
+  roughness<span class="bar" id="rough"><i></i></span><br>
+  flock sync<span class="bar" id="sync"><i></i></span><br>
+  <span id="midiStat">midi: off</span>
+</div>
+
+<div id="help">
+  <h3>HOW IT THINKS</h3>
+  <p>Every bird is one harmonic tone. Height is pitch (low at the bottom), left/right is stereo position.</p>
+  <p><b>Harmony is a social instinct.</b> Each bird feels the psychoacoustic roughness (Plomp-Levelt / Sethares curve) between itself and every other bird, and steers away from it. Nobody tells them about scales. Just-intonation intervals fall out of their discomfort.</p>
+  <p><b>Rhythm is a contagion.</b> Each bird has its own wingbeat clock. Neighbours pull each other's clocks together (Kuramoto coupling). When enough of the flock syncs, the tones swell together and the most synchronised birds chirp. Low birds beat half time, high birds double.</p>
+  <p><b>Wells</b> are harmonic gravity. Labels are just ratios to the root. With <b>Tide</b> on, wells wander the harmonic lattice by fifths, thirds and septimal steps, drifting by commas forever.</p>
+  <p><kbd>click sky</kbd> add a well (snaps to a ratio, <kbd>shift</kbd> for free)<br>
+  <kbd>drag well</kbd> move it · <kbd>double-click / right-click well</kbd> remove<br>
+  <kbd>hold H</kbd> or Hawk tool: you become a predator, the flock scatters into noise and loses the beat<br>
+  <kbd>type a word</kbd> in Speak: letters become a sequence of wells, vowels long and high<br>
+  <kbd>F</kbd> freeze · <kbd>R</kbd> roost · <kbd>S</kbd> scatter · <kbd>T</kbd> tide · <kbd>C</kbd> clear wells · <kbd>P</kbd> hide panel · <kbd>?</kbd> this</p>
+  <p>Try: <b>Clear</b> the wells, then watch the flock find its own chord from roughness alone.</p>
+  <p>MIDI keyboards (Chrome) place wells while keys are held.</p>
+  <p>Source: <a href="https://github.com/jimmcmillan/murmur" style="color:var(--ice)">github.com/jimmcmillan/murmur</a> · GPL-3.0</p>
+</div>
+
+<div id="panel">
+  <div class="grp">
+    <button id="tWell" class="on" title="1">Well</button>
+    <button id="tHawk" title="2">Hawk</button>
+  </div>
+  <div class="grp">
+    <button id="bTide" class="on">Tide</button>
+    <button id="bFreeze">Freeze</button>
+    <button id="bRoost">Roost</button>
+    <button id="bScatter">Scatter</button>
+    <button id="bClear">Clear</button>
+  </div>
+  <div class="grp">
+    <input type="text" id="speak" placeholder="speak to the flock + enter" autocomplete="off" spellcheck="false">
+  </div>
+  <div id="sliders" class="grp" style="gap:10px 14px"></div>
+  <div class="grp">
+    <label class="ctl">root<select id="root"></select></label>
+    <button id="rec">● Rec</button><span id="dl"></span>
+    <button id="bHelp">?</button>
+    <button id="bHide">▾</button>
+  </div>
+</div>
+
+<div id="wake"><div>
+  <h2>MURMUR</h2>
+  <p>Seventy two starlings. Each one is a tone.</p>
+  <p>They hate <b>roughness</b>, so they find harmony on their own.</p>
+  <p>They catch each other's <b>wingbeats</b>, so rhythm spreads like a rumour.</p>
+  <p>You are the weather, the gravity, and sometimes the hawk.</p>
+  <span class="go">WAKE THE FLOCK</span>
+</div></div>
+
+<script>
+{
+//<PHYS>
+const TAU=Math.PI*2;
+const F_LO=50,F_HI=2400,LR=Math.log(F_HI/F_LO);
+const fOf=y=>F_LO*Math.exp(y*LR), yOf=f=>Math.log(f/F_LO)/LR;
+const HA=[1,.5,.33,.25,.2];
+function pairD(fa,fb){let D=0;for(let i=0;i<5;i++){const a=fa*(i+1);for(let j=0;j<5;j++){const b=fb*(j+1);let lo,df;if(a<b){lo=a;df=b-a}else{lo=b;df=a-b}const x=df*0.24/(0.0207*lo+18.96);if(x>3)continue;D+=HA[i]*HA[j]*(Math.exp(-3.51*x)-Math.exp(-5.75*x));}}return D;}
+const P={n:72,hunger:.6,kin:.45,tempo:92,wing:.5,chirp:.35,wind:.22,bright:.55,verb:.45,vol:.7,root:55};
+const S={birds:[],wells:[],t:0,freeze:false,hawk:null,r:0,psi:0,prevPsi:0,cons:1,rough:0,tide:true,beatAcc:0,ev:[],lastThump:-9,lastTick:-9,chirpBudget:4,logLines:[],frame:0};
+const gcd=(a,b)=>b?gcd(b,a%b):a;
+const red=(n,d)=>{const k=gcd(n,d);return [n/k,d/k]};
+const LAT=[[1,1],[9,8],[5,4],[4,3],[3,2],[5,3],[15,8],[7,4],[11,8],[13,8],[7,6],[6,5],[8,5],[16,15],[45,32],[27,16],[9,7],[21,16],[11,9],[14,9],[10,9],[7,5],[12,7],[16,9],[13,12],[11,6]];
+const STEPS=[[3,2],[2,3],[4,3],[3,4],[5,4],[4,5],[6,5],[5,6],[7,4],[4,7],[9,8],[8,9]];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function fold(n,d){[n,d]=red(n,d);let g=0;while(P.root*n/d>2200&&g++<20){if(n%2===0)n/=2;else d*=2;}while(P.root*n/d<70&&g++<40){if(d%2===0)d/=2;else n*=2;}return red(n,d);}
+function snapRatio(f,simple=true){const r=f/P.root;let best=[1,1],bs=1e9,bc=0;for(const [n,d] of LAT){for(let k=-1;k<=6;k++){const v=n/d*Math.pow(2,k);const c=Math.abs(1200*Math.log2(r/v));const rr=k>=0?red(n*(1<<k),d):red(n,d*(1<<-k));const sc=c+(simple?3*Math.log2(rr[0]*rr[1]):0);if(sc<bs){bs=sc;best=rr;bc=c;}}}return {ratio:best,cents:bc};}
+function mkWell(num,den,x,o={}){const y=yOf(P.root*num/den);return {x,y:o.fromY??y,ty:y,num,den,s:o.s??1,life:o.life??Infinity,kind:o.kind||'tide',born:S.t,label:o.label||null,free:false};}
+function effS(w){let e=w.s*Math.min(1,(S.t-w.born)/0.6);if(w.life<1)e*=Math.max(0,w.life);if(w.kind==='tide'&&S.wordActive)e*=.35;return e;}
+function log(s){S.logLines.unshift(s);if(S.logLines.length>4)S.logLines.pop();S.logDirty=true;}
+function makeBird(){return {x:Math.random(),y:.12+Math.random()*.6,vx:(Math.random()-.5)*.1,vy:(Math.random()-.5)*.1,ph:Math.random()*TAU*4,w:1+(Math.random()-.5)*.09,det:(Math.random()-.5)*.004,seed:Math.random()*100,m:1,f:100,env:1,sync:0,panic:0,D:0,lc:0,ax:0,ay:0,dph:0}}
+function defaultWells(){S.wells=[mkWell(2,1,.22),mkWell(3,1,.42),mkWell(5,1,.62),mkWell(15,2,.8)];}
+function tideMutate(){
+  const tw=S.wells.filter(w=>w.kind==='tide'&&w.life===Infinity);
+  if(tw.length<3||(tw.length<6&&Math.random()<.18)){
+    const src=tw.length?tw[Math.random()*tw.length|0]:{num:2,den:1,y:yOf(P.root*2)};
+    const st=STEPS[Math.random()*8|0];const [n,d]=fold(src.num*st[0],src.den*st[1]);
+    S.wells.push(mkWell(n,d,.1+Math.random()*.8,{fromY:src.y}));log(`tide  + ${n}/${d}   (${src.num}/${src.den} × ${st[0]}/${st[1]})`);return;}
+  if(tw.length>5&&Math.random()<.35){let o=tw[0];for(const w of tw)if(w.born<o.born)o=w;o.life=1;log(`tide  − ${o.num}/${o.den}`);return;}
+  const w=tw[Math.random()*tw.length|0];
+  if(w.free){const s=snapRatio(fOf(w.ty)).ratio;w.num=s[0];w.den=s[1];w.free=false;}
+  const st=STEPS[Math.random()*STEPS.length|0];let [n,d]=fold(w.num*st[0],w.den*st[1]);
+  if(n>4096||d>4096){[n,d]=snapRatio(P.root*n/d).ratio;}
+  log(`tide  ${w.num}/${w.den} → ${n}/${d}   (× ${st[0]}/${st[1]})`);
+  w.num=n;w.den=d;w.ty=yOf(P.root*n/d);w.x=clamp(w.x+(Math.random()-.5)*.25,.05,.95);
+}
+const DELTA=0.0016,EPU=Math.exp(DELTA*LR),EPD=Math.exp(-DELTA*LR);
+const R2=.07*.07,SEP=.03,KR2=.2*.2;
+function step(dt){
+  S.t+=dt;S.frame++;const t=S.t;const B=S.birds,N=B.length;
+  const omega0=TAU*P.tempo/60,K=P.kin*4,hk=P.hunger*.06,doColor=(S.frame%3===0);
+  S.wordActive=S.wells.some(w=>w.kind==='word'&&w.life>0);
+  for(const w of S.wells){w.y+=(w.ty-w.y)*Math.min(1,dt*.9);if(w.life!==Infinity)w.life-=dt*(P.tempo/60);}
+  S.wells=S.wells.filter(w=>w.life>0);
+  for(const b of B){b.f=fOf(b.y);b.m=b.y<.25?.5:b.y<.55?1:2;}
+  let gc=0,gs=0,Dsum=0;
+  for(let i=0;i<N;i++){
+    const b=B[i];let cx=0,cy=0,avx=0,avy=0,nc=0,sx=0,sy=0,kc=Math.cos(b.ph),ks=Math.sin(b.ph),kn=0,sinSum=0,Dp=0,Dm=0,Dc=0,dn=0;
+    const fp=b.f*EPU,fm=b.f*EPD;
+    for(let j=0;j<N;j++){if(i===j)continue;const o=B[j];const dx=o.x-b.x,dy=o.y-b.y,d2=dx*dx+dy*dy;
+      if(d2<R2){const d=Math.sqrt(d2)+1e-6;nc++;cx+=o.x;cy+=o.y;avx+=o.vx;avy+=o.vy;if(d<SEP){const k=(SEP-d)/SEP;sx-=dx/d*k;sy-=dy/d*k*.3;}}
+      if(d2<KR2){sinSum+=Math.sin(o.ph-b.ph);kc+=Math.cos(o.ph);ks+=Math.sin(o.ph);kn++;}
+      if(dy<.4&&dy>-.4){Dp+=pairD(fp,o.f);Dm+=pairD(fm,o.f);if(doColor){Dc+=pairD(b.f,o.f);dn++;}}
+    }
+    let ax=0,ay=0;
+    if(nc){ax+=(cx/nc-b.x)*.5+(avx/nc-b.vx)*.9;ay+=(cy/nc-b.y)*.5+(avy/nc-b.vy)*.9;}
+    ax+=sx*1.6;ay+=sy*1.6;
+    ay+=clamp(-hk*(Dp-Dm)/(2*DELTA),-1.1,1.1);
+    let bw=null,bs=1e9;for(const w of S.wells){const es=effS(w);if(es<=.01)continue;const dx=(w.x-b.x)*.35,dy=w.y-b.y;const sc=Math.sqrt(dx*dx+dy*dy)/es;if(sc<bs){bs=sc;bw=w;}}
+    if(bw){const es=effS(bw);let fx=(bw.x-b.x)*1.1*es,fy=(bw.y-b.y)*4*es;const m=Math.hypot(fx,fy);if(m>.8){fx*=.8/m;fy*=.8/m;}ax+=fx;ay+=fy;}
+    ax+=P.wind*.35*Math.sin(t*.31+b.seed)+P.wind*.15*Math.sin(t*1.7+b.seed*3);
+    ay+=P.wind*.22*Math.sin(t*.23+b.seed*1.7+b.x*4);
+    if(S.hawk){const dx=b.x-S.hawk.x,dy=b.y-S.hawk.y,d=Math.hypot(dx,dy)+1e-4;if(d<.2){const k=(.2-d)/.2*5;ax+=dx/d*k;ay+=dy/d*k;b.panic=1;}}
+    if(b.panic>0){ax+=(Math.random()-.5)*3*b.panic;ay+=(Math.random()-.5)*3*b.panic;}
+    if(b.x<.03)ax+=(.03-b.x)*30;if(b.x>.97)ax-=(b.x-.97)*30;if(b.y<.03)ay+=(.03-b.y)*30;if(b.y>.97)ay-=(b.y-.97)*30;
+    b.ax=ax;b.ay=ay;
+    b.dph=omega0*b.w+(kn?K*sinSum/kn:0)+(b.panic>0?(Math.random()-.5)*14*b.panic:0);
+    b.sync=Math.hypot(kc,ks)/(kn+1);
+    if(doColor)b.D=dn?Dc/dn:0;
+    Dsum+=b.D;
+  }
+  for(const b of B){
+    if(!S.freeze){b.vx+=b.ax*dt;b.vy+=b.ay*dt;const dmp=Math.exp(-1.4*dt);b.vx*=dmp;b.vy*=dmp;const sp=Math.hypot(b.vx,b.vy),mx=.35+b.panic*.5;if(sp>mx){b.vx*=mx/sp;b.vy*=mx/sp;}b.x+=b.vx*dt;b.y+=b.vy*dt;b.x=clamp(b.x,0,1);b.y=clamp(b.y,0,1);}
+    b.ph+=b.dph*dt;b.panic=Math.max(0,b.panic-dt*.45);
+    const pp=b.m*b.ph,e=(1+Math.cos(pp))/2;b.env=1-P.wing+P.wing*e*e*e;
+    gc+=Math.cos(b.ph);gs+=Math.sin(b.ph);
+    const c=Math.floor(pp/TAU);if(c!==b.lc){b.lc=c;if(b.sync>.62&&S.chirpBudget>=1&&Math.random()<P.chirp*.12){S.chirpBudget--;S.ev.push({type:'chirp',f:b.f*(Math.random()<.6?2:1),pan:b.x*2-1,vol:.05+.1*b.sync});b.flash=1;}}
+    if(b.flash)b.flash=Math.max(0,b.flash-dt*3);
+  }
+  S.chirpBudget=Math.min(6,S.chirpBudget+dt*7*P.chirp);
+  S.r=N?Math.hypot(gc,gs)/N:0;S.prevPsi=S.psi;S.psi=Math.atan2(gs,gc);
+  const beat=60/P.tempo;
+  const avgD=N?Dsum/N:0;S.rough=clamp(avgD*5,0,1);S.cons=S.cons*.95+(1-S.rough)*.05;
+  if(S.tide){S.beatAcc+=dt/beat;if(S.beatAcc>=16){S.beatAcc=0;tideMutate();}}
+}
+//</PHYS>
+
+const $=s=>document.querySelector(s);
+const cv=$('#sky'),g=cv.getContext('2d');
+let W=0,H=0,top=70,bot=0;
+function resize(){const dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#04050b';g.fillRect(0,0,W,H);layout();}
+function layout(){const p=$('#panel');bot=H-(p.classList.contains('hide')?30:p.offsetHeight)-8;top=Math.min(90,H*.12);}
+addEventListener('resize',resize);
+const sx=x=>24+x*(W-48),sy=y=>bot-y*(bot-top);
+const ix=px=>(px-24)/(W-48),iy=py=>(bot-py)/(bot-top);
+
+// ---------- AUDIO ----------
+let ctx=null,A={};
+function buildAudio(){
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const c=ctx;
+  A.master=c.createGain();A.master.gain.value=P.vol;
+  A.comp=c.createDynamicsCompressor();A.comp.threshold.value=-14;A.comp.knee.value=12;A.comp.ratio.value=4;A.comp.attack.value=.005;A.comp.release.value=.25;
+  A.master.connect(A.comp);A.comp.connect(c.destination);
+  try{A.recDest=c.createMediaStreamDestination();A.comp.connect(A.recDest);}catch(e){}
+  A.verbSend=c.createGain();A.verbSend.gain.value=P.verb;
+  A.verb=c.createConvolver();A.verb.buffer=makeIR(5.5);
+  A.verbRet=c.createGain();A.verbRet.gain.value=.9;
+  A.verbSend.connect(A.verb);A.verb.connect(A.verbRet);A.verbRet.connect(A.master);
+  A.birdBus=c.createGain();
+  A.lp=c.createBiquadFilter();A.lp.type='lowpass';A.lp.Q.value=.5;setBright();
+  A.birdBus.connect(A.lp);A.lp.connect(A.master);A.lp.connect(A.verbSend);
+  A.chirpBus=c.createGain();A.chirpBus.gain.value=.8;
+  A.delay=c.createDelay(3);A.dfb=c.createGain();A.dfb.gain.value=.42;A.dlp=c.createBiquadFilter();A.dlp.type='lowpass';A.dlp.frequency.value=3200;
+  A.chirpBus.connect(A.master);A.chirpBus.connect(A.verbSend);A.chirpBus.connect(A.delay);A.delay.connect(A.dlp);A.dlp.connect(A.dfb);A.dfb.connect(A.delay);A.dlp.connect(A.master);A.dlp.connect(A.verbSend);
+  setDelay();
+  A.perc=c.createGain();A.perc.gain.value=.9;A.perc.connect(A.master);
+  const ps=c.createGain();ps.gain.value=.25;A.perc.connect(ps);ps.connect(A.verbSend);
+  const re=new Float32Array(HA.length+1),im=new Float32Array(HA.length+1);HA.forEach((a,i)=>im[i+1]=a);
+  A.wave=c.createPeriodicWave(re,im);
+  A.noise=c.createBuffer(1,c.sampleRate,c.sampleRate);const nd=A.noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+}
+function makeIR(sec){const c=ctx,len=Math.floor(c.sampleRate*sec),buf=c.createBuffer(2,len,c.sampleRate);for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch);let lp=0;for(let i=0;i<len;i++){const tt=i/len;lp=lp*.6+(Math.random()*2-1)*.4;d[i]=lp*Math.pow(1-tt,2.6)*(i<c.sampleRate*.012?i/(c.sampleRate*.012):1);}}return buf;}
+const setBright=()=>{if(A.lp)A.lp.frequency.setTargetAtTime(300*Math.pow(2,P.bright*5.5),ctx.currentTime,.05)};
+const setDelay=()=>{if(A.delay)A.delay.delayTime.setTargetAtTime(60/P.tempo*.75,ctx.currentTime,.1)};
+function voiceBird(b){if(!ctx)return;const o=ctx.createOscillator();o.setPeriodicWave(A.wave);o.frequency.value=b.f||fOf(b.y);const gn=ctx.createGain();gn.gain.value=0;const pn=ctx.createStereoPanner();o.connect(gn);gn.connect(pn);pn.connect(A.birdBus);o.start();b.osc=o;b.gain=gn;b.pan=pn;}
+function silence(b){if(!b.osc)return;const t=ctx.currentTime;b.gain.gain.setTargetAtTime(0,t,.05);b.osc.stop(t+.4);}
+function setFlock(n){const old=S.birds;S.birds=[];for(let i=0;i<n;i++){const b=i<old.length?old[i]:makeBird();S.birds.push(b);if(ctx&&!b.osc)voiceBird(b);}for(let i=n;i<old.length;i++)silence(old[i]);}
+function chirp(f,pan,vol){const c=ctx,t=c.currentTime;const o=c.createOscillator();o.type='triangle';o.frequency.setValueAtTime(f*.93,t);o.frequency.exponentialRampToValueAtTime(f,t+.035);const gn=c.createGain();gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(vol,t+.004);gn.gain.exponentialRampToValueAtTime(.0001,t+.7);const p=c.createStereoPanner();p.pan.value=clamp(pan,-1,1);o.connect(gn);gn.connect(p);p.connect(A.chirpBus);o.start(t);o.stop(t+.75);}
+function thump(v){const c=ctx,t=c.currentTime;const o=c.createOscillator();o.frequency.setValueAtTime(P.root*4,t);o.frequency.exponentialRampToValueAtTime(P.root,t+.11);const gn=c.createGain();gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(v,t+.003);gn.gain.exponentialRampToValueAtTime(.0001,t+.6);o.connect(gn);gn.connect(A.perc);o.start(t);o.stop(t+.65);}
+function tick(v){const c=ctx,t=c.currentTime;const s=c.createBufferSource();s.buffer=A.noise;const hp=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=6500;const gn=c.createGain();gn.gain.setValueAtTime(v,t);gn.gain.exponentialRampToValueAtTime(.0001,t+.06);const p=c.createStereoPanner();p.pan.value=(Math.random()-.5)*.8;s.connect(hp);hp.connect(gn);gn.connect(p);p.connect(A.perc);s.start(t,Math.random()*.9);s.stop(t+.08);}
+function audioFrame(){
+  if(!ctx){S.ev.length=0;return;}
+  const now=ctx.currentTime,N=S.birds.length,amp=.2/Math.sqrt(Math.max(1,N));
+  for(const b of S.birds){if(!b.osc)continue;const f=b.f*(1+b.det);b.osc.frequency.setTargetAtTime(f,now,.05);const fw=Math.min(1.5,Math.pow(f/160,-.4));b.gain.gain.setTargetAtTime(amp*fw*b.env,now,.012);b.pan.pan.setTargetAtTime((b.x*2-1)*.92,now,.05);}
+  for(const e of S.ev){if(e.type==='chirp')chirp(e.f,e.pan,e.vol);else if(e.type==='thump')thump(e.vol);else if(e.type==='tick')tick(e.vol);}
+  S.ev.length=0;
+}
+
+// ---------- DRAW ----------
+function wellLabel(w){return w.label||(w.free?Math.round(fOf(w.y))+' Hz':w.num+'/'+w.den);}
+function draw(){
+  g.fillStyle='rgba(4,5,11,0.2)';g.fillRect(0,0,W,H);
+  g.font='10px "JetBrains Mono",monospace';
+  for(let k=1;k<=32;k*=2){const f=P.root*k;if(f<F_LO||f>F_HI)continue;const y=sy(yOf(f));g.strokeStyle='rgba(110,118,153,0.05)';g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();}
+  for(const w of S.wells){const es=effS(w),x=sx(w.x),y=sy(w.y);const col=w.kind==='word'?'255,210,122':w.kind==='midi'?'200,160,255':'159,227,255';
+    g.strokeStyle=`rgba(${col},${.07*es})`;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();
+    const pr=9+3*Math.sin(S.t*3+w.x*9);g.strokeStyle=`rgba(${col},${.25+.5*Math.min(1,es)})`;g.lineWidth=1.2;g.beginPath();g.arc(x,y,pr,0,TAU);g.stroke();g.lineWidth=1;
+    g.fillStyle=`rgba(${col},${.6*Math.min(1,es)+.2})`;g.fillText(wellLabel(w),x+15,y+3.5);}
+  for(const b of S.birds){const x=sx(b.x),y=sy(b.y);const rough=clamp(b.D*5,0,1);const hue=200-rough*185;const L=45+32*b.env+(b.flash||0)*20;
+    g.strokeStyle=`hsla(${hue},90%,${L}%,${.55+.45*b.env})`;g.lineWidth=1+b.env*1.6;
+    const vx=b.vx*(W-48),vy=-b.vy*(bot-top),sp=Math.hypot(vx,vy)+1e-3,ux=vx/sp,uy=vy/sp,len=5+Math.min(10,sp*.06);
+    const wing=Math.sin(b.m*b.ph)*3.5*(.4+b.env);
+    g.beginPath();g.moveTo(x-ux*len-uy*wing,y-uy*len+ux*wing);g.lineTo(x,y);g.lineTo(x-ux*len+uy*wing,y-uy*len-ux*wing);g.stroke();
+    if(b.flash>.05){g.fillStyle=`rgba(255,240,200,${b.flash*.8})`;g.beginPath();g.arc(x,y,2+b.flash*6,0,TAU);g.fill();}}
+  g.lineWidth=1;
+  if(S.hawk){const x=sx(S.hawk.x),y=sy(S.hawk.y);g.strokeStyle='rgba(255,122,74,.8)';g.beginPath();g.arc(x,y,.2*(W-48)*.35,0,TAU);g.stroke();g.beginPath();g.moveTo(x-12,y+4);g.lineTo(x,y-6);g.lineTo(x+12,y+4);g.stroke();}
+}
+let mFrame=0;
+function meters(){if(++mFrame%6)return;$('#cons i').style.width=(S.cons*100).toFixed(0)+'%';$('#rough i').style.width=(S.rough*100).toFixed(0)+'%';$('#sync i').style.width=(S.r*100).toFixed(0)+'%';if(S.logDirty){$('#log').textContent=S.logLines.join('\n');S.logDirty=false;}}
+
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;step(dt);audioFrame();draw();meters();requestAnimationFrame(loop);}
+
+// ---------- INTERACTION ----------
+let tool='well',drag=null,hawkKey=false,mouse={x:.5,y:.5};
+function setTool(t){tool=t;$('#tWell').classList.toggle('on',t==='well');$('#tHawk').classList.toggle('on',t==='hawk');}
+function wellAt(px,py){let best=null,bd=16;for(const w of S.wells){const d=Math.hypot(sx(w.x)-px,sy(w.y)-py);if(d<bd){bd=d;best=w;}}return best;}
+function placeWell(x,y,free){const f=fOf(y);if(free){const w=mkWell(1,1,x);w.y=w.ty=y;w.free=true;S.wells.push(w);log(`you   + ${Math.round(f)} Hz (free)`);return w;}
+  const {ratio}=snapRatio(f);const [n,d]=fold(ratio[0],ratio[1]);const w=mkWell(n,d,x,{fromY:y});S.wells.push(w);log(`you   + ${n}/${d}`);return w;}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const x=ix(e.offsetX),y=iy(e.offsetY);if(e.button===2)return;
+  const w=wellAt(e.offsetX,e.offsetY);if(w){drag=w;return;}
+  if(tool==='hawk'){S.hawk={x,y};return;}placeWell(clamp(x,0,1),clamp(y,0,1),e.shiftKey);});
+cv.addEventListener('pointermove',e=>{const x=ix(e.offsetX),y=iy(e.offsetY);mouse={x,y};
+  if(drag){drag.x=clamp(x,0,1);drag.y=drag.ty=clamp(y,0,1);drag.free=true;}
+  if(S.hawk)S.hawk={x,y};});
+cv.addEventListener('pointerup',e=>{if(drag){if(!e.shiftKey){const {ratio,cents}=snapRatio(fOf(drag.y));if(cents<40){const [n,d]=fold(ratio[0],ratio[1]);drag.num=n;drag.den=d;drag.ty=yOf(P.root*n/d);drag.free=false;}}drag=null;}if(!hawkKey)S.hawk=null;});
+const killWell=e=>{e.preventDefault();const w=wellAt(e.offsetX,e.offsetY);if(w){S.wells.splice(S.wells.indexOf(w),1);log(`you   − ${wellLabel(w)}`);}};
+cv.addEventListener('dblclick',killWell);cv.addEventListener('contextmenu',killWell);
+
+function roost(){S.wells=[mkWell(2,1,.3),mkWell(4,1,.5),mkWell(8,1,.7)];log('roost: everything folds home to the root');}
+function scatter(){for(const b of S.birds){b.panic=1;b.vx=(Math.random()-.5)*1.2;b.vy=(Math.random()-.5)*1.2;}log('scatter');}
+function toggle(id,key,label){P;S[key]=!S[key];$(id).classList.toggle('on',S[key]);if(label)log(label+(S[key]?' on':' off'));}
+$('#tWell').onclick=()=>setTool('well');$('#tHawk').onclick=()=>setTool('hawk');
+$('#bTide').onclick=()=>toggle('#bTide','tide','tide');$('#bFreeze').onclick=()=>toggle('#bFreeze','freeze','freeze');
+$('#bRoost').onclick=roost;$('#bScatter').onclick=scatter;$('#bClear').onclick=()=>{S.wells=[];log('wells cleared: roughness alone decides now');};
+$('#bHelp').onclick=()=>$('#help').classList.toggle('show');
+$('#bHide').onclick=()=>{$('#panel').classList.toggle('hide');layout();};
+
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase();
+  if(k==='h'&&!hawkKey){hawkKey=true;S.hawk={...mouse};}
+  else if(k==='f')$('#bFreeze').click();else if(k==='r')roost();else if(k==='s')scatter();else if(k==='t')$('#bTide').click();
+  else if(k==='c')$('#bClear').click();else if(k==='p')$('#bHide').click();else if(k==='?'||k==='/')$('#bHelp').click();
+  else if(k==='1')setTool('well');else if(k==='2')setTool('hawk');});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()==='h'){hawkKey=false;S.hawk=null;}});
+
+// speak: letters become wells
+$('#speak').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const txt=e.target.value.toLowerCase();e.target.value='';speak(txt);e.target.blur();});
+function speak(txt){const letters=[...txt].filter(c=>/[a-z ]/.test(c)).slice(0,24);if(!letters.length)return;log(`spoken: "${txt.slice(0,30)}"`);const beat=60/P.tempo*1000;const L=letters.length;
+  letters.forEach((ch,i)=>setTimeout(()=>{if(ch===' ')return;const vowel='aeiouy'.includes(ch);const [n0,d0]=LAT[ch.charCodeAt(0)-97];const oct=vowel?4:(i%3===2?8:2);
+    const [n,d]=fold(n0*oct,d0);const x=L>1?.08+.84*i/(L-1):.5;const w=mkWell(n,d,x,{kind:'word',life:vowel?12:5,s:vowel?1.5:.9,label:ch.toUpperCase()+' '+n+'/'+d});S.wells.push(w);
+    S.ev.push({type:'chirp',f:P.root*n/d*2,pan:x*2-1,vol:.12});},i*beat));}
+
+// sliders
+const SL=[['n','flock',8,140,1],['hunger','harmony hunger',0,1,.01],['kin','kinship (sync)',0,1,.01],['tempo','wingbeat bpm',40,180,1],['wing','wing pulse',0,1,.01],['chirp','chirps',0,1,.01],['wind','wind',0,1,.01],['bright','brightness',0,1,.01],['verb','sky (reverb)',0,1,.01],['vol','volume',0,1,.01]];
+$('#sliders').innerHTML=SL.map(([k,l,mn,mx,st])=>`<label class="ctl">${l} <output id="o_${k}">${P[k]}</output><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${st}" value="${P[k]}"></label>`).join('');
+SL.forEach(([k])=>{const el=$('#s_'+k);el.addEventListener('input',()=>{P[k]=+el.value;$('#o_'+k).textContent=el.value;
+  if(!ctx)return;const t=ctx.currentTime;if(k==='vol')A.master.gain.setTargetAtTime(P.vol,t,.05);else if(k==='bright')setBright();else if(k==='verb')A.verbSend.gain.setTargetAtTime(P.verb,t,.05);else if(k==='tempo')setDelay();});
+  if(k==='n')el.addEventListener('change',()=>setFlock(P.n));});
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+$('#root').innerHTML=NOTES.map((n,i)=>{const f=32.7032*Math.pow(2,i/12);return `<option value="${f}" ${n==='A'?'selected':''}>${n}1 · ${f.toFixed(1)} Hz</option>`}).join('');
+$('#root').onchange=e=>{P.root=+e.target.value;for(const w of S.wells)if(!w.free&&!w.midi)w.ty=yOf(P.root*w.num/w.den);log(`root → ${e.target.selectedOptions[0].textContent}`);};
+
+// recording
+let rec=null,chunks=[];
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;}
+$('#rec').onclick=()=>{if(!ctx||!A.recDest||!window.MediaRecorder){$('#dl').textContent='recording not available here';return;}
+  if(rec){rec.stop();return;}
+  const types=['audio/webm;codecs=opus','audio/mp4','audio/webm'];const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
+  rec=new MediaRecorder(A.recDest.stream,mt?{mimeType:mt}:undefined);chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{const blob=new Blob(chunks,{type:rec.mimeType});const ext=rec.mimeType.includes('mp4')?'m4a':'webm';const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`MURMUR_${stamp()}.${ext}`;a.textContent='⤓ '+a.download;a.style.color='var(--gold)';const fname=a.download;rec=null;saveRec(blob,fname,a);$('#rec').classList.remove('on');$('#rec').textContent='● Rec';};
+  rec.start();$('#rec').classList.add('on');$('#rec').textContent='■ Stop';$('#dl').textContent='';};
+
+let dlNS=null;if(window.claude&&claude.use)claude.use('downloads').then(n=>{dlNS=n}).catch(()=>{});
+function saveRec(blob,fname,a){if(dlNS){const b=document.createElement('button');b.textContent='⤓ save '+fname;b.onclick=()=>dlNS.save({filename:fname,data:blob}).then(()=>{$('#dl').textContent='saved '+fname}).catch(e=>{$('#dl').textContent='save '+(e&&e.code||'failed')});$('#dl').replaceChildren(b);b.click();}else{$('#dl').replaceChildren(a);try{a.click();}catch(e){}}}
+// MIDI: held keys become wells
+function midiInit(){if(!navigator.requestMIDIAccess){$('#midiStat').textContent='midi: not supported in this browser';return;}
+  navigator.requestMIDIAccess().then(acc=>{const held={};const hook=()=>{let n=0;acc.inputs.forEach(inp=>{n++;inp.onmidimessage=m=>{const [st,note,vel]=m.data;const cmd=st&0xf0;
+    if(cmd===0x90&&vel>0){let f=440*Math.pow(2,(note-69)/12);while(f<70)f*=2;while(f>2200)f/=2;const w={x:.1+((note*7)%12)/12*.8,y:yOf(f),ty:yOf(f),num:1,den:1,s:.6+vel/127*1.2,life:Infinity,kind:'midi',born:S.t,label:NOTES[note%12]+(Math.floor(note/12)-1),free:true,midi:true};held[note]=w;S.wells.push(w);S.ev.push({type:'chirp',f:f*2,pan:w.x*2-1,vol:.06+vel/127*.1});}
+    else if(cmd===0x80||(cmd===0x90&&vel===0)){const w=held[note];if(w){w.life=1.5;delete held[note];}}};});$('#midiStat').textContent=n?`midi: ${n} input${n>1?'s':''}`:'midi: no inputs';};
+    hook();acc.onstatechange=hook;}).catch(()=>{$('#midiStat').textContent='midi: blocked here';});}
+
+// wake
+function wake(){$('#wake').remove();buildAudio();defaultWells();setFlock(P.n);ctx.resume();midiInit();log('the flock wakes');}
+$('#wake').addEventListener('click',wake,{once:true});
+resize();defaultWells();setFlock(P.n);requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
